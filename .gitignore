@@ -68,3 +68,4 @@ data/uploads/
 # Runtime data
 backend/uploads/
 backend/storage/
+*.tsbuildinfo
