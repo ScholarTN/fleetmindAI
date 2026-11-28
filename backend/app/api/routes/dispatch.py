@@ -1,62 +1,48 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
-from pydantic import BaseModel
-from typing import Optional
 
+from app.api.dependencies.auth import DISPATCH_WRITE, get_current_user
 from app.core.database import get_db
+from app.core.events import manager
+from app.schemas.dispatch import DispatchAssign
+from app.schemas.driver import DriverOut
+from app.schemas.load import LoadOut
 from app.services.dispatch import DispatchService
-from app.schemas.load import LoadResponse
-from app.schemas.driver import DriverListOut
-from app.api.dependencies.auth import get_current_user
+from app.services.intelligence import IntelligenceService
 
-router = APIRouter(prefix="/dispatch", tags=["Dispatch"])
+router = APIRouter(prefix="/dispatch", tags=["Dispatch"], dependencies=[Depends(get_current_user)])
 
 
-class DispatchAssign(BaseModel):
-    load_id: str
-    driver_id: str
-    truck_id: Optional[str] = None
-    trailer_id: Optional[str] = None
+@router.get("/board")
+async def board(db: AsyncSession = Depends(get_db)):
+    columns = await DispatchService(db).board()
+    return {k: [LoadOut.model_validate(l) for l in v] for k, v in columns.items()}
 
 
-def get_dispatch_service(db: AsyncSession = Depends(get_db)) -> DispatchService:
-    return DispatchService(db)
+@router.get("/recommendations/{load_id}", summary="AI dispatch recommendations for a load")
+async def recommendations(load_id: str, limit: int = 5, db: AsyncSession = Depends(get_db)):
+    return await IntelligenceService(db).recommend_drivers(load_id, limit)
 
 
-@router.post("/assign", response_model=LoadResponse)
-async def assign_load(
-    payload: DispatchAssign,
-    service: DispatchService = Depends(get_dispatch_service),
-    _=Depends(get_current_user),
-):
-    return await service.assign(
-        load_id=payload.load_id,
-        driver_id=payload.driver_id,
-        truck_id=payload.truck_id,
-        trailer_id=payload.trailer_id,
-    )
+@router.post("/assign", response_model=LoadOut, dependencies=[Depends(DISPATCH_WRITE)])
+async def assign(payload: DispatchAssign, db: AsyncSession = Depends(get_db)):
+    load = await DispatchService(db).assign(payload.load_id, payload.driver_id, payload.truck_id, payload.trailer_id)
+    await manager.broadcast("load_assigned", {"load_id": load.id, "load_number": load.load_number})
+    return load
 
 
-@router.post("/unassign/{load_id}", response_model=LoadResponse)
-async def unassign_load(
-    load_id: str,
-    service: DispatchService = Depends(get_dispatch_service),
-    _=Depends(get_current_user),
-):
-    return await service.unassign(load_id)
+@router.post("/unassign/{load_id}", response_model=LoadOut, dependencies=[Depends(DISPATCH_WRITE)])
+async def unassign(load_id: str, db: AsyncSession = Depends(get_db)):
+    load = await DispatchService(db).unassign(load_id)
+    await manager.broadcast("load_unassigned", {"load_id": load.id, "load_number": load.load_number})
+    return load
 
 
-@router.get("/available-drivers", response_model=list[DriverListOut])
-async def available_drivers(
-    service: DispatchService = Depends(get_dispatch_service),
-    _=Depends(get_current_user),
-):
-    return await service.get_available_drivers()
+@router.get("/available-drivers", response_model=list[DriverOut])
+async def available_drivers(db: AsyncSession = Depends(get_db)):
+    return await DispatchService(db).available_drivers()
 
 
-@router.get("/unassigned-loads", response_model=list[LoadResponse])
-async def unassigned_loads(
-    service: DispatchService = Depends(get_dispatch_service),
-    _=Depends(get_current_user),
-):
-    return await service.get_unassigned_loads()
+@router.get("/unassigned-loads", response_model=list[LoadOut])
+async def unassigned_loads(db: AsyncSession = Depends(get_db)):
+    return await DispatchService(db).unassigned_loads()

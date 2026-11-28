@@ -1,0 +1,102 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+[data-theme="dark"] {
+  --bg: 7 11 20;
+  --surface: 13 19 33;
+  --elevated: 20 28 46;
+  --line: 34 45 68;
+  --ink: 231 236 245;
+  --muted: 148 160 184;
+  --faint: 95 108 135;
+  --brand: 34 211 238;
+  --brand-soft: 14 116 144;
+  --accent: 139 92 246;
+  --ok: 52 211 153;
+  --warn: 251 191 36;
+  --bad: 248 113 113;
+  --info: 96 165 250;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: 244 246 251;
+  --surface: 255 255 255;
+  --elevated: 248 250 253;
+  --line: 222 228 238;
+  --ink: 15 23 42;
+  --muted: 82 96 122;
+  --faint: 140 152 175;
+  --brand: 8 145 178;
+  --brand-soft: 207 250 254;
+  --accent: 124 58 237;
+  --ok: 5 150 105;
+  --warn: 217 119 6;
+  --bad: 220 38 38;
+  --info: 37 99 235;
+  color-scheme: light;
+}
+
+html, body, #root { height: 100%; }
+body {
+  @apply bg-bg text-ink font-sans antialiased;
+  background-image:
+    radial-gradient(1200px 600px at 10% -10%, rgb(var(--brand) / 0.07), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgb(var(--accent) / 0.07), transparent 60%);
+  background-attachment: fixed;
+}
+
+@layer components {
+  .card { @apply rounded-2xl border border-line/70 bg-surface/80 shadow-card backdrop-blur-sm; }
+  .card-pad { @apply p-5; }
+  .label { @apply text-[11px] font-semibold uppercase tracking-[0.08em] text-faint; }
+  .input {
+    @apply w-full rounded-xl border border-line bg-elevated/60 px-3 py-2 text-sm text-ink placeholder:text-faint
+      outline-none transition focus:border-brand/60 focus:ring-2 focus:ring-brand/20;
+  }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition
+      disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply btn bg-gradient-to-r from-brand to-accent text-white shadow-glow hover:brightness-110; }
+  .btn-ghost { @apply btn border border-line bg-elevated/40 text-ink hover:border-brand/40 hover:bg-elevated; }
+  .btn-danger { @apply btn border border-bad/40 bg-bad/10 text-bad hover:bg-bad/20; }
+  .table-head { @apply px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-faint; }
+  .table-cell { @apply px-4 py-3 text-sm; }
+  .gradient-text { @apply bg-gradient-to-r from-brand via-sky-400 to-accent bg-clip-text text-transparent; }
+}
+
+/* Scrollbars */
+* { scrollbar-width: thin; scrollbar-color: rgb(var(--line)) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: rgb(var(--line)); border-radius: 8px; }
+
+/* Leaflet theming */
+.leaflet-container { background: rgb(var(--bg)); font-family: inherit; border-radius: inherit; }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip {
+  background: rgb(var(--elevated)); color: rgb(var(--ink)); border: 1px solid rgb(var(--line));
+  box-shadow: 0 10px 30px -10px rgb(0 0 0 / .5);
+}
+.leaflet-popup-content { margin: 12px 14px; font-size: 12.5px; line-height: 1.45; }
+.leaflet-control-attribution { background: rgb(var(--surface) / .7) !important; color: rgb(var(--faint)) !important; font-size: 10px; }
+.leaflet-control-attribution a { color: rgb(var(--muted)) !important; }
+.leaflet-bar a { background: rgb(var(--elevated)) !important; color: rgb(var(--ink)) !important; border-color: rgb(var(--line)) !important; }
+.truck-marker { display: grid; place-items: center; }
+.truck-dot {
+  width: 14px; height: 14px; border-radius: 9999px; border: 2px solid rgb(var(--bg));
+  box-shadow: 0 0 0 4px rgb(var(--brand) / .25);
+}
+.truck-dot.moving { animation: ping-ring 2s ease-out infinite; }
+@keyframes ping-ring { 0% { box-shadow: 0 0 0 0 rgb(var(--brand) / .6);} 100% { box-shadow: 0 0 0 12px rgb(var(--brand) / 0);} }
+
+/* Markdown (copilot) */
+.prose-chat h3 { @apply mb-2 mt-1 text-[15px] font-semibold text-ink; }
+.prose-chat p { @apply my-1.5 leading-relaxed; }
+.prose-chat ul { @apply my-1.5 list-disc space-y-0.5 pl-5; }
+.prose-chat ol { @apply my-1.5 list-decimal space-y-0.5 pl-5; }
+.prose-chat strong { @apply font-semibold text-ink; }
+.prose-chat em { @apply text-muted; }
+.prose-chat table { @apply my-2 w-full overflow-hidden rounded-lg border border-line text-xs; }
+.prose-chat th { @apply bg-elevated px-2.5 py-1.5 text-left font-semibold text-muted; }
+.prose-chat td { @apply border-t border-line px-2.5 py-1.5; }
+.prose-chat code { @apply rounded bg-elevated px-1 py-0.5 font-mono text-[12px]; }

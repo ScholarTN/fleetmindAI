@@ -1,102 +1,98 @@
+import asyncio
+from contextlib import asynccontextmanager, suppress
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
+from app.ai.knowledge import knowledge_base
+from app.api.routes import (
+    ai,
+    analytics,
+    auth,
+    dispatch,
+    drivers,
+    fuel,
+    incidents,
+    live,
+    loads,
+    maintenance,
+    reports,
+    trailers,
+    trucks,
+)
+from app.core.cache import cache
 from app.core.config import settings
-from app.core.logging import logger
+from app.core.events import manager
 from app.core.exceptions import add_exception_handlers
+from app.core.logging import logger
 
-from app.api.routes.auth import router as auth_router
-from app.api.routes.drivers import router as drivers_router
-from app.api.routes.fleet import router as fleet_router
-from app.api.routes.truck import router as truck_router
-from app.api.routes.trailer import router as trailers_router
-from app.api.routes.load import router as load_router
-from app.api.routes.incident import router as incident_router
-from app.api.routes.dispatch import router as dispatch_router
-from app.routes.ai import router as ai_router
+API_PREFIX = "/api/v1"
 
-# ---------------------------------------------------------------------------
-# Application
-# ---------------------------------------------------------------------------
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings.validate_for_production()
+    knowledge_base.load()
+    task = None
+    if settings.SIMULATION_ENABLED and settings.ENVIRONMENT != "testing":
+        from app.services.simulator import run_forever
+
+        task = asyncio.create_task(run_forever())
+    logger.info("FleetMind AI %s started (%s)", settings.VERSION, settings.ENVIRONMENT)
+    yield
+    if task:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
 
 app = FastAPI(
     title="FleetMind AI",
-    version="0.1.0",
-    description="Enterprise Logistics Operations Copilot",
+    version=settings.VERSION,
+    description=(
+        "Enterprise logistics operations platform with an AI copilot, AI dispatch recommendations, "
+        "ETA prediction, predictive maintenance, route optimisation and live fleet tracking."
+    ),
     docs_url="/docs",
     redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
-# ---------------------------------------------------------------------------
-# Middleware
-# ---------------------------------------------------------------------------
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if settings.is_production:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
 
+
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://localhost:5173",
-    ],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# ---------------------------------------------------------------------------
-# Exception handlers
-# ---------------------------------------------------------------------------
-
 add_exception_handlers(app)
 
-# ---------------------------------------------------------------------------
-# Routers
-# ---------------------------------------------------------------------------
+for module in (auth, drivers, trucks, trailers, loads, incidents, dispatch, maintenance, fuel, analytics, ai, reports):
+    app.include_router(module.router, prefix=API_PREFIX)
+app.include_router(auth.users_router, prefix=API_PREFIX)
+app.include_router(live.router)
 
-# auth router already declares prefix="/auth"
-app.include_router(auth_router, prefix="/api/v1")
-
-# drivers router already declares prefix="/drivers"
-app.include_router(drivers_router, prefix="/api/v1")
-
-# trucks router already declares prefix="/trucks"
-app.include_router(truck_router, prefix="/api/v1")
-
-# fleet router has no prefix — we assign /fleet here
-app.include_router(fleet_router, prefix="/api/v1/fleet")
-
-#trailers router
-app.include_router(trailers_router, prefix="/api/v1")
-
-#Load router
-app.include_router(load_router, prefix="/api/v1")
-
-#incident router
-app.include_router(incident_router, prefix="/api/v1")
-
-#Dispatch router
-app.include_router(dispatch_router, prefix="/api/v1")
-
-app.include_router(ai_router)
-
-# ---------------------------------------------------------------------------
-# System endpoints
-# ---------------------------------------------------------------------------
 
 @app.get("/", tags=["System"])
 async def root():
-    return {
-        "project": "FleetMind AI",
-        "version": "0.1.0",
-        "description": "Enterprise Logistics Operations Copilot",
-        "docs": "/docs",
-        "health": "/health",
-    }
+    return {"project": settings.APP_NAME, "version": settings.VERSION, "docs": "/docs", "health": "/health"}
 
 
 @app.get("/health", tags=["System"])
 async def health():
-    return {"status": "healthy"}
-
-
-
-logger.info("FleetMind AI application loaded")
+    await cache.get("health-probe")
+    return {"status": "healthy", "version": settings.VERSION, "cache": cache.backend,
+            "live_clients": manager.client_count, "simulation": settings.SIMULATION_ENABLED}
