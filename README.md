@@ -15,6 +15,8 @@
 ![Tailwind](https://img.shields.io/badge/Tailwind-3.4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/ScholarTN/fleetmindAI)
+
 <img src="docs/screenshots/dashboard.png" alt="FleetMind dashboard" width="100%" />
 
 </div>
@@ -223,6 +225,22 @@ There are 73 endpoints under `/api/v1`, all documented at `/docs`. Highlights:
 | `WS /ws/live?token=…` | Real-time positions and events |
 
 ## Production deployment
+
+### One-click on Render (free)
+
+1. Click **Deploy to Render** above and sign in with GitHub.
+2. Render reads `render.yaml` and creates a free PostgreSQL database plus one web service. That service is built from the root `Dockerfile` and serves both the API and the React app.
+3. Optionally paste a `GROQ_API_KEY` when prompted (leave it blank to use the offline AI engine), then click **Apply**.
+
+The first build takes about 5–10 minutes. On start-up the service runs its migrations and loads the demo fleet. Your live link is the service URL Render shows, e.g. `https://fleetmind-ai.onrender.com`. Sign in with `admin@fleetmind.ai` / `password123`.
+
+Free-plan notes:
+
+- The service sleeps after about 15 minutes without traffic, so the first visit after that takes about a minute to wake it.
+- Render's free databases are time-limited; see Render's pricing page for the current terms.
+- Every push to `master` redeploys automatically.
+
+### Self-hosted with Docker
 
 Every push to `master` runs `.github/workflows/release.yml`, which publishes production images to GitHub Container Registry:
 

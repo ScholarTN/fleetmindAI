@@ -1,6 +1,7 @@
 from functools import cached_property
 from typing import Literal
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_SECRET = "dev_secret_key_change_in_production"
@@ -53,6 +54,18 @@ class Settings(BaseSettings):
     @cached_property
     def cors_origins(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+
+    # Directory with the built frontend; when set, the API also serves the SPA
+    STATIC_DIR: str = ""
+
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def async_driver(cls, v: str) -> str:
+        """Accept plain postgres:// URLs (as given by Render, Heroku, Railway …)."""
+        for prefix in ("postgres://", "postgresql://"):
+            if v.startswith(prefix):
+                return "postgresql+asyncpg://" + v[len(prefix):]
+        return v
 
     # Login brute-force protection
     LOGIN_MAX_ATTEMPTS: int = 10
