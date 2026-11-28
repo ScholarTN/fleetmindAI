@@ -68,3 +68,9 @@ def test_production_config_rejects_defaults():
 async def test_security_headers(client):
     r = await client.get("/auth/me")
     assert r.headers["x-content-type-options"] == "nosniff"
+
+
+def test_database_url_accepts_plain_postgres_scheme():
+    from app.core.config import Settings
+    assert Settings(DATABASE_URL="postgres://u:p@h/db").DATABASE_URL == "postgresql+asyncpg://u:p@h/db"
+    assert Settings(DATABASE_URL="postgresql://u:p@h/db").DATABASE_URL == "postgresql+asyncpg://u:p@h/db"

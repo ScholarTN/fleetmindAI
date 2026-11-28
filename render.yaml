@@ -1,0 +1,39 @@
+# Render Blueprint — one-click deploy of FleetMind AI.
+# https://render.com/docs/blueprint-spec
+#
+# Creates a free PostgreSQL database and one Docker web service that serves
+# both the API and the React app. Migrations and demo data run on start-up.
+
+services:
+  - type: web
+    name: fleetmind-ai
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: fleetmind-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: SEED_DEMO_DATA
+        value: "true"
+      - key: SIMULATION_ENABLED
+        value: "true"
+      - key: LLM_PROVIDER
+        value: auto
+      # Optional: paste a Groq key (free at console.groq.com) to enable LLM mode.
+      - key: GROQ_API_KEY
+        sync: false
+
+databases:
+  - name: fleetmind-db
+    plan: free
+    databaseName: fleetmind
+    user: fleetmind

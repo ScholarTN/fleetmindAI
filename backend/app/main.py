@@ -1,9 +1,12 @@
 import asyncio
 from contextlib import asynccontextmanager, suppress
+from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.ai.knowledge import knowledge_base
 from app.api.routes import (
@@ -86,9 +89,13 @@ app.include_router(auth.users_router, prefix=API_PREFIX)
 app.include_router(live.router)
 
 
-@app.get("/", tags=["System"])
-async def root():
-    return {"project": settings.APP_NAME, "version": settings.VERSION, "docs": "/docs", "health": "/health"}
+STATIC_DIR = Path(settings.STATIC_DIR).resolve() if settings.STATIC_DIR else None
+SERVE_SPA = bool(STATIC_DIR and (STATIC_DIR / "index.html").is_file())
+
+if not SERVE_SPA:
+    @app.get("/", tags=["System"])
+    async def root():
+        return {"project": settings.APP_NAME, "version": settings.VERSION, "docs": "/docs", "health": "/health"}
 
 
 @app.get("/health", tags=["System"])
@@ -96,3 +103,19 @@ async def health():
     await cache.get("health-probe")
     return {"status": "healthy", "version": settings.VERSION, "cache": cache.backend,
             "live_clients": manager.client_count, "simulation": settings.SIMULATION_ENABLED}
+
+
+# ── Single-service mode: serve the built React app from the API ──────────────
+# Used for one-container hosting (e.g. Render). Must be registered last so the
+# catch-all never shadows API routes.
+if SERVE_SPA:
+    app.mount("/assets", StaticFiles(directory=STATIC_DIR / "assets"), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def spa(full_path: str):
+        if full_path.startswith(("api/", "ws/")):
+            raise HTTPException(status_code=404, detail="Not found")
+        candidate = (STATIC_DIR / full_path).resolve()
+        if full_path and candidate.is_file() and STATIC_DIR in candidate.parents:
+            return FileResponse(candidate)
+        return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
