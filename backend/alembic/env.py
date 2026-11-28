@@ -10,7 +10,7 @@ from app.core.config import settings
 from app.core.database import Base
 
 # Import all models so Alembic can detect them
-from app.models import *
+import app.models  # noqa: F401 — register all models on Base.metadata
 
 config = context.config
 

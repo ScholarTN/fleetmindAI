@@ -1,20 +1,11 @@
 import enum
-import uuid
-from datetime import date, datetime, timezone
+from datetime import date
 
-from sqlalchemy import (
-    Boolean,
-    Date,
-    DateTime,
-    Enum,
-    Float,
-    Integer,
-    String,
-    Text,
-)
+from sqlalchemy import Boolean, Date, Enum, Float, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
+from app.models.mixins import IdMixin, TimestampMixin
 
 
 class TruckStatus(str, enum.Enum):
@@ -31,153 +22,41 @@ class FuelType(str, enum.Enum):
     HYBRID = "hybrid"
 
 
-class Truck(Base):
+class Truck(IdMixin, TimestampMixin, Base):
     __tablename__ = "trucks"
 
-    id: Mapped[str] = mapped_column(
-        String,
-        primary_key=True,
-        default=lambda: str(uuid.uuid4()),
-    )
+    truck_number: Mapped[str] = mapped_column(String(30), unique=True, nullable=False, index=True)
+    vin: Mapped[str] = mapped_column(String(17), unique=True, nullable=False)
+    license_plate: Mapped[str] = mapped_column(String(25), unique=True, nullable=False)
+    make: Mapped[str] = mapped_column(String(50), nullable=False)
+    model: Mapped[str] = mapped_column(String(50), nullable=False)
+    year: Mapped[int] = mapped_column(Integer, nullable=False)
+    fuel_type: Mapped[FuelType] = mapped_column(Enum(FuelType, name="fueltype"), default=FuelType.DIESEL)
 
-    # ==========================
-    # Identity
-    # ==========================
+    status: Mapped[TruckStatus] = mapped_column(Enum(TruckStatus, name="truckstatus"), default=TruckStatus.AVAILABLE)
+    mileage: Mapped[int] = mapped_column(Integer, default=0)
+    fuel_level: Mapped[float] = mapped_column(Float, default=100.0)  # percent of tank
+    tank_capacity_gal: Mapped[float] = mapped_column(Float, default=150.0)
+    current_location: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    current_lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    current_lon: Mapped[float | None] = mapped_column(Float, nullable=True)
 
-    truck_number: Mapped[str] = mapped_column(
-        String(30),
-        unique=True,
-        nullable=False,
-        index=True,
-    )
-
-    vin: Mapped[str] = mapped_column(
-        String(17),
-        unique=True,
-        nullable=False,
-    )
-
-    license_plate: Mapped[str] = mapped_column(
-        String(25),
-        unique=True,
-        nullable=False,
-    )
-
-    # ==========================
-    # Vehicle Information
-    # ==========================
-
-    make: Mapped[str] = mapped_column(
-        String(50),
-        nullable=False,
-    )
-
-    model: Mapped[str] = mapped_column(
-        String(50),
-        nullable=False,
-    )
-
-    year: Mapped[int] = mapped_column(
-        Integer,
-        nullable=False,
-    )
-
-    fuel_type: Mapped[FuelType] = mapped_column(
-        Enum(FuelType),
-        default=FuelType.DIESEL,
-    )
-
-    # ==========================
-    # Operational Status
-    # ==========================
-
-    status: Mapped[TruckStatus] = mapped_column(
-        Enum(TruckStatus),
-        default=TruckStatus.AVAILABLE,
-    )
-
-    mileage: Mapped[int] = mapped_column(
-        Integer,
-        default=0,
-    )
-
-    fuel_level: Mapped[float] = mapped_column(
-        Float,
-        default=100.0,
-    )
-
-    current_location: Mapped[str | None] = mapped_column(
-        String(200),
-        nullable=True,
-    )
-
-    current_lat: Mapped[float | None] = mapped_column(
-        Float,
-        nullable=True,
-    )
-
-    current_lon: Mapped[float | None] = mapped_column(
-        Float,
-        nullable=True,
-    )
-
-    # ==========================
     # Maintenance
-    # ==========================
+    last_service_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    last_service_mileage: Mapped[int] = mapped_column(Integer, default=0)
+    service_interval_miles: Mapped[int] = mapped_column(Integer, default=25000)
+    next_service_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
-    last_service_date: Mapped[date | None] = mapped_column(
-        Date,
-        nullable=True,
-    )
+    assigned_driver_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    assigned_trailer_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    current_load_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
-    next_service_date: Mapped[date | None] = mapped_column(
-        Date,
-        nullable=True,
-    )
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
-    # ==========================
-    # Future Relationships
-    # ==========================
+    @property
+    def miles_since_service(self) -> int:
+        return max(0, (self.mileage or 0) - (self.last_service_mileage or 0))
 
-    assigned_driver_id: Mapped[str | None] = mapped_column(
-        String,
-        nullable=True,
-    )
-
-    assigned_trailer_id: Mapped[str | None] = mapped_column(
-        String,
-        nullable=True,
-    )
-
-    current_load_id: Mapped[str | None] = mapped_column(
-        String,
-        nullable=True,
-    )
-
-    # ==========================
-    # Miscellaneous
-    # ==========================
-
-    notes: Mapped[str | None] = mapped_column(
-        Text,
-        nullable=True,
-    )
-
-    is_active: Mapped[bool] = mapped_column(
-        Boolean,
-        default=True,
-    )
-
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-    )
-
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
-    )
-
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"<Truck {self.truck_number}>"

@@ -1,82 +1,55 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from datetime import datetime, timezone
+from fastapi import APIRouter, Depends, status
 from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.dependencies.auth import ADMIN_ONLY, get_current_user
 from app.core.database import get_db
-from app.core.security import hash_password, verify_password, create_access_token, create_refresh_token
+from app.core.exceptions import NotFoundError
 from app.models.user import User
-from app.schemas.auth import UserRegister, UserLogin, TokenResponse, UserOut
-from app.api.dependencies.auth import get_current_user
+from app.repositories import UserRepository
+from app.schemas.auth import RefreshRequest, TokenResponse, UserAdminUpdate, UserLogin, UserOut, UserRegister
+from app.services.auth import AuthService
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+users_router = APIRouter(prefix="/users", tags=["Users"])
 
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 async def register(payload: UserRegister, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(User).where(User.email == payload.email))
-    if result.scalar_one_or_none():
-        raise HTTPException(status_code=400, detail="Email already registered")
-
-    user = User(
-        email=payload.email,
-        full_name=payload.full_name,
-        hashed_password=hash_password(payload.password),
-        role=payload.role,
-    )
-    db.add(user)
-    await db.flush()
-    return user
+    return await AuthService(db).register(payload)
 
 
 @router.post("/login", response_model=TokenResponse)
 async def login(payload: UserLogin, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(User).where(User.email == payload.email))
-    user = result.scalar_one_or_none()
+    service = AuthService(db)
+    return service.issue_tokens(await service.authenticate(payload.email, payload.password))
 
-    if not user or not verify_password(payload.password, user.hashed_password):
-        raise HTTPException(status_code=401, detail="Invalid credentials")
 
-    if not user.is_active:
-        raise HTTPException(status_code=403, detail="Account is deactivated")
+@router.post("/token", include_in_schema=True, summary="OAuth2 password flow (Swagger 'Authorize')")
+async def token(form: OAuth2PasswordRequestForm = Depends(), db: AsyncSession = Depends(get_db)):
+    user = await AuthService(db).authenticate(form.username, form.password)
+    return {"access_token": AuthService.issue_tokens(user).access_token, "token_type": "bearer"}
 
-    user.last_login = datetime.now(timezone.utc)
 
-    return TokenResponse(
-        access_token=create_access_token(user.id),
-        refresh_token=create_refresh_token(user.id),
-    )
+@router.post("/refresh", response_model=TokenResponse)
+async def refresh(payload: RefreshRequest, db: AsyncSession = Depends(get_db)):
+    return await AuthService(db).refresh(payload.refresh_token)
 
-@router.post("/token")
-async def login_for_swagger(
-    form_data: OAuth2PasswordRequestForm = Depends(),
-    db: AsyncSession = Depends(get_db),
-):
-    result = await db.execute(
-        select(User).where(User.email == form_data.username)
-    )
-    user = result.scalar_one_or_none()
-
-    if not user or not verify_password(form_data.password, user.hashed_password):
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid credentials",
-        )
-
-    if not user.is_active:
-        raise HTTPException(
-            status_code=403,
-            detail="Account is deactivated",
-        )
-
-    user.last_login = datetime.now(timezone.utc)
-
-    return {
-        "access_token": create_access_token(user.id),
-        "token_type": "bearer",
-    }
 
 @router.get("/me", response_model=UserOut)
-async def me(current_user: User = Depends(get_current_user)):
-    return current_user
+async def me(user: User = Depends(get_current_user)):
+    return user
+
+
+@users_router.get("", response_model=list[UserOut], dependencies=[Depends(ADMIN_ONLY)])
+async def list_users(db: AsyncSession = Depends(get_db)):
+    return await UserRepository(db).list(limit=500)
+
+
+@users_router.patch("/{user_id}", response_model=UserOut, dependencies=[Depends(ADMIN_ONLY)])
+async def update_user(user_id: str, payload: UserAdminUpdate, db: AsyncSession = Depends(get_db)):
+    repo = UserRepository(db)
+    user = await repo.get(user_id)
+    if not user:
+        raise NotFoundError("User not found.")
+    return await repo.update(user, payload.model_dump(exclude_unset=True))
