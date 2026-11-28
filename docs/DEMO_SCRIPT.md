@@ -38,7 +38,7 @@ Point out the tool badges under each answer — the copilot never invents data; 
 - **Incidents** → **Report incident** (e.g. a high-severity flat tire on an active load) → a toast appears for every connected user, and the incident opens with an AI response playbook referencing the SOP.
 
 ## 8. Engineering quality (1 min)
-- Layered architecture (routers → services → repositories), domain errors, single Alembic migration, 30 automated tests (SQLite + PostgreSQL), GitHub Actions CI, one-command Docker deployment.
+- Layered architecture (routers → services → repositories), domain errors, single Alembic migration, 33 automated tests (SQLite + PostgreSQL), GitHub Actions CI, one-command Docker deployment, production images published to GitHub Container Registry.
 - Show `/docs` (Swagger) briefly.
 
 ## Likely questions

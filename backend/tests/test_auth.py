@@ -44,3 +44,27 @@ async def test_role_based_access(client, dispatcher, admin):
     assert (await client.post("/trucks", json=truck, headers=admin)).status_code == 201
     assert (await client.get("/users", headers=dispatcher)).status_code == 403
     assert (await client.get("/users", headers=admin)).status_code == 200
+
+
+async def test_login_rate_limit(client):
+    from app.core.config import settings
+    await client.post("/auth/register", json={"email": "rl@test.io", "full_name": "Rate Limit", "password": "password1"})
+    for _ in range(settings.LOGIN_MAX_ATTEMPTS):
+        assert (await client.post("/auth/login", json={"email": "rl@test.io", "password": "nope"})).status_code == 401
+    r = await client.post("/auth/login", json={"email": "rl@test.io", "password": "password1"})
+    assert r.status_code == 429
+
+
+def test_production_config_rejects_defaults():
+    import pytest
+
+    from app.core.config import Settings
+    with pytest.raises(RuntimeError, match="SECRET_KEY"):
+        Settings(ENVIRONMENT="production").validate_for_production()
+    Settings(ENVIRONMENT="production", SECRET_KEY="x" * 40,
+             DATABASE_URL="postgresql+asyncpg://u:strong@db/fm").validate_for_production()
+
+
+async def test_security_headers(client):
+    r = await client.get("/auth/me")
+    assert r.headers["x-content-type-options"] == "nosniff"

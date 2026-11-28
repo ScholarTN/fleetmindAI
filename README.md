@@ -31,6 +31,7 @@
 - [How the AI works](#how-the-ai-works)
 - [Roles and permissions](#roles-and-permissions)
 - [API](#api)
+- [Production deployment](#production-deployment)
 - [Local development](#local-development)
 - [Testing and CI](#testing-and-ci)
 - [Project structure](#project-structure)
@@ -221,6 +222,40 @@ There are 73 endpoints under `/api/v1`, all documented at `/docs`. Highlights:
 | `GET /reports/{name}.csv` | CSV exports |
 | `WS /ws/live?token=…` | Real-time positions and events |
 
+## Production deployment
+
+Every push to `master` runs `.github/workflows/release.yml`, which publishes production images to GitHub Container Registry:
+
+- `ghcr.io/scholartn/fleetmind-backend`
+- `ghcr.io/scholartn/fleetmind-frontend`
+
+Each is tagged `latest`, with the short commit SHA, and with the version when you push a tag such as `v1.0.0`. To run them on any server with Docker:
+
+```bash
+curl -O https://raw.githubusercontent.com/ScholarTN/fleetmindAI/master/docker-compose.prod.yml
+```
+
+```bash
+curl -o .env https://raw.githubusercontent.com/ScholarTN/fleetmindAI/master/env.production.example
+```
+
+Edit `.env`: set `PUBLIC_URL`, plus `SECRET_KEY` and `POSTGRES_PASSWORD` (generate each with `openssl rand -hex 32`). Set `SEED_DEMO_DATA=true` for a showcase instance. Then start it:
+
+```bash
+docker compose -f docker-compose.prod.yml up -d
+```
+
+Production hardening built in:
+
+- **Safe-config check.** The backend refuses to start with the default secret key, `DEBUG` on, or the default database password.
+- **Login protection.** An email is locked out for 5 minutes after 10 failed sign-ins.
+- **Security headers.** Both nginx and the API send `nosniff`, frame denial and a referrer policy; HSTS is added in production.
+- **Minimal exposure.** Containers run as non-root. The database and Redis are not exposed; only the web container publishes a port.
+- **Resilience.** Every service has a health check and restarts automatically. Redis is capped at 128 MB.
+- **Startup tasks.** Migrations run automatically on start.
+
+Put the web container behind a TLS-terminating proxy (Caddy, Traefik, Cloudflare or a cloud load balancer) for HTTPS. If a registry package is private, run `docker login ghcr.io` first, or make it public under the repository's **Packages** settings.
+
 ## Local development
 
 **Backend** (Python 3.12+, PostgreSQL 16; Redis is optional):
@@ -267,9 +302,9 @@ npm run dev
 cd backend && pytest -q
 ```
 
-The 30 tests cover:
+The 33 tests cover:
 
-- authentication and RBAC
+- authentication, RBAC, login rate limiting and the production config checks
 - CRUD and validation
 - the full dispatch lifecycle and its business rules
 - the decision engines (FMCSA drive-plan maths, route optimisation, maintenance risk)
@@ -284,6 +319,8 @@ GitHub Actions (`.github/workflows/ci.yml`) runs:
 - a migration up/seed/down round trip
 - the frontend type-check and build
 - the Docker image builds
+
+Pushes to `master` also publish the images to GitHub Container Registry (see [Production deployment](#production-deployment)).
 
 ## Project structure
 

@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEFAULT_SECRET = "dev_secret_key_change_in_production"
+
 
 class Settings(BaseSettings):
     # App
@@ -20,7 +22,7 @@ class Settings(BaseSettings):
     CACHE_TTL_SECONDS: int = 30
 
     # Auth
-    SECRET_KEY: str = "dev_secret_key_change_in_production"
+    SECRET_KEY: str = DEFAULT_SECRET
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 12
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
@@ -51,6 +53,28 @@ class Settings(BaseSettings):
     @cached_property
     def cors_origins(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+
+    # Login brute-force protection
+    LOGIN_MAX_ATTEMPTS: int = 10
+    LOGIN_WINDOW_SECONDS: int = 300
+
+    @property
+    def is_production(self) -> bool:
+        return self.ENVIRONMENT == "production"
+
+    def validate_for_production(self) -> None:
+        """Refuse to start a production server with unsafe defaults."""
+        if not self.is_production:
+            return
+        problems = []
+        if self.SECRET_KEY == DEFAULT_SECRET or len(self.SECRET_KEY) < 32:
+            problems.append("SECRET_KEY must be set to a random string of at least 32 characters")
+        if self.DEBUG:
+            problems.append("DEBUG must be false")
+        if "fleetmind_dev" in self.DATABASE_URL:
+            problems.append("the default database password must be changed")
+        if problems:
+            raise RuntimeError("Unsafe production configuration: " + "; ".join(problems))
 
     @property
     def is_sqlite(self) -> bool:

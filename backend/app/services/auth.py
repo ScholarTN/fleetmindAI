@@ -2,6 +2,8 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cache import cache
+from app.core.config import settings
 from app.core.exceptions import ConflictError, DomainError
 from app.core.security import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
 from app.models.user import User, UserRole
@@ -11,6 +13,10 @@ from app.schemas.auth import TokenResponse, UserOut, UserRegister
 
 class AuthError(DomainError):
     status_code = 401
+
+
+class TooManyAttempts(DomainError):
+    status_code = 429
 
 
 class AuthService:
@@ -34,9 +40,15 @@ class AuthService:
         return await self.repo.create(user)
 
     async def authenticate(self, email: str, password: str) -> User:
+        key = f"login-fail:{email.lower()}"
+        failures = await cache.get(key) or 0
+        if failures >= settings.LOGIN_MAX_ATTEMPTS:
+            raise TooManyAttempts("Too many failed sign-in attempts. Try again in a few minutes.")
         user = await self.repo.get_by(email=email.lower())
         if not user or not verify_password(password, user.hashed_password):
+            await cache.set(key, failures + 1, ttl=settings.LOGIN_WINDOW_SECONDS)
             raise AuthError("Invalid email or password.")
+        await cache.invalidate(key)
         if not user.is_active:
             raise DomainError("Account is deactivated.")
         user.last_login = datetime.now(UTC)
