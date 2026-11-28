@@ -56,9 +56,9 @@ class AnalyticsService:
         miles_30 = sum(l.estimated_miles for l in delivered_30)
         active = [l for l in loads if l.status in ACTIVE_LOAD_STATUSES]
 
-        # Revenue + volume trend (last 14 days, by delivery date)
+        # Revenue + volume trend (last 14 complete days, by delivery date)
         trend = {(now - timedelta(days=i)).date().isoformat(): {"revenue": 0.0, "loads": 0, "miles": 0}
-                 for i in range(13, -1, -1)}
+                 for i in range(14, 0, -1)}
         for l in delivered:
             key = _aware(l.delivery_actual).date().isoformat()
             if key in trend:

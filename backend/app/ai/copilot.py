@@ -106,10 +106,11 @@ class FleetCopilot:
             return await self._answer_load(load_number)
         if has("route", "optimi", "stops", "multi-stop") and len(cities) >= 2:
             return await self._answer_route(cities)
+        if has("maintenance", "service", "break down", "breakdown", "predictive", "repair", "failure", "fail ",
+               "truck health", "risky truck", "most at risk"):
+            return await self._answer_maintenance()
         if has("at risk", "at-risk", "late", "delay", "behind schedule"):
             return await self._answer_at_risk()
-        if has("maintenance", "service", "breakdown risk", "predictive", "repair", "failure"):
-            return await self._answer_maintenance()
         if has("fuel", "mpg", "diesel", "gallon"):
             return await self._answer_fuel()
         if has("performance", "leaderboard", "top driver", "best drivers", "coaching", "ranking"):

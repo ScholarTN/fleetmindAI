@@ -1,8 +1,11 @@
-version: "3.9"
+# FleetMind AI — full stack
+#   docker compose up --build
+#   App:      http://localhost:3000   (admin@fleetmind.ai / password123)
+#   API docs: http://localhost:8000/docs
 
 services:
   db:
-    image: pgvector/pgvector:pg16
+    image: postgres:16-alpine
     container_name: fleetmind_db
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-fleetmind}
@@ -13,63 +16,61 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U fleetmind"]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-fleetmind}"]
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   redis:
     image: redis:7-alpine
     container_name: fleetmind_redis
-    ports:
-      - "6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    build: ./backend
     container_name: fleetmind_backend
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-fleetmind}:${POSTGRES_PASSWORD:-fleetmind_dev}@db:5432/${POSTGRES_DB:-fleetmind}
       REDIS_URL: redis://redis:6379
       SECRET_KEY: ${SECRET_KEY:-dev_secret_key_change_in_production}
-      GROQ_API_KEY: ${GROQ_API_KEY}
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
-      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
       ENVIRONMENT: ${ENVIRONMENT:-development}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      LLM_PROVIDER: ${LLM_PROVIDER:-auto}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
+      SIMULATION_ENABLED: ${SIMULATION_ENABLED:-true}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
     ports:
       - "8000:8000"
     volumes:
-      - ./backend:/app
       - uploads_data:/app/uploads
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
- # frontend:
- #   build:
- #     context: ./frontend
- #     dockerfile: Dockerfile
- #   container_name: fleetmind_frontend
-  #  environment:
-  #    VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
-  #    VITE_WS_URL: ${VITE_WS_URL:-ws://localhost:8000}
-   # ports:
-   #   - "3000:3000"
-   # volumes:
-    #  - ./frontend:/app
-   #   - /app/node_modules
-   # depends_on:
-    #  - backend
-    #command: npm run dev -- --host 0.0.0.0 --port 3000
+  frontend:
+    build: ./frontend
+    container_name: fleetmind_frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
   postgres_data:

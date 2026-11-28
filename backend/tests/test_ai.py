@@ -84,3 +84,8 @@ async def test_llm_failure_falls_back_to_offline(db, fleet, monkeypatch):
     monkeypatch.setattr(copilot_module, "get_client", lambda p: SimpleNamespace(chat=SimpleNamespace(completions=Boom())))
     reply = await FleetCopilot(db).chat("Give me a fleet summary")
     assert reply.provider == "offline" and "unreachable" in reply.answer
+
+
+async def test_breakdown_question_routes_to_maintenance(client, dispatcher, fleet):
+    reply = await _ask(client, dispatcher, "Which trucks are most likely to break down?")
+    assert reply["tools_used"] == ["maintenance_forecast"]
